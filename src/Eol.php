@@ -25,7 +25,11 @@ class Eol extends php_user_filter
 
     private string|array $replace = '';
 
-    private string $prependNext = '';
+    /**
+     * Did the previous bucket end with \r? A \n at the start of the next
+     * bucket then belongs to the same line break.
+     */
+    private bool $afterCr = false;
 
     public static function register(): void
     {
@@ -56,19 +60,12 @@ class Eol extends php_user_filter
     public function filter($in, $out, &$consumed, $closing): int
     {
         while ($bucket = stream_bucket_make_writeable($in)) {
-            $bucket->data = $this->prependNext . $bucket->data;
-            $this->prependNext = '';
-
-            if (
-                !$closing
-                && in_array("\r\n", $this->search)
-                && ($bucket->data[$bucket->datalen - 1] === "\r")
-            ) {
-                $bucket->data = substr($bucket->data, 0, -1);
-                $this->prependNext = "\r";
+            if ($bucket->data !== '') {
+                $start = ($this->afterCr && $bucket->data[0] === "\n") ? 1 : 0;
+                $this->afterCr = str_ends_with($bucket->data, "\r");
+                $bucket->data = str_replace($this->search, $this->replace, substr($bucket->data, $start));
             }
 
-            $bucket->data = str_replace($this->search, $this->replace, $bucket->data);
             $consumed += $bucket->datalen;
             stream_bucket_append($out, $bucket);
         }
