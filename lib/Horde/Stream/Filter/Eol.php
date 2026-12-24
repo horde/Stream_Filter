@@ -53,14 +53,12 @@ class Horde_Stream_Filter_Eol extends php_user_filter
     protected $_replace;
 
     /**
-     * Partial CRLF sequence saved from previous bucket.
+     * Did the previous bucket end with \r? A \n at the start of the next
+     * bucket then belongs to the same line break.
      *
-     * When a bucket ends with \r and we're searching for \r\n, this stores
-     * the \r to prepend to the next bucket for complete processing.
-     *
-     * @var string
+     * @var bool
      */
-    private $_prependNext = '';
+    private $_afterCr = false;
 
     /**
      * Initialize the filter.
@@ -96,10 +94,8 @@ class Horde_Stream_Filter_Eol extends php_user_filter
     /**
      * Filter stream data.
      *
-     * Handles bucket-boundary CRLF splits by:
-     * 1. Prepending any saved \r from previous bucket
-     * 2. Saving trailing \r if it might be part of \r\n split across boundary
-     * 3. Processing complete EOL sequences with str_replace
+     * If a CRLF is split across two buckets, the \r is replaced in the first
+     * one and the \n is skipped in the second one.
      *
      * @param resource $in       Input bucket brigade.
      * @param resource $out      Output bucket brigade.
@@ -114,22 +110,12 @@ class Horde_Stream_Filter_Eol extends php_user_filter
     public function filter($in, $out, &$consumed, $closing)
     {
         while ($bucket = stream_bucket_make_writeable($in)) {
-            // Restore any \r saved from previous bucket
-            $bucket->data = $this->_prependNext . $bucket->data;
-            $this->_prependNext = '';
-
-            // If bucket ends with \r and we're searching for \r\n,
-            // save the \r for next bucket (might be \r|\n split)
-            if (
-                !$closing
-                && in_array("\r\n", $this->_search)
-                && ($bucket->data[$bucket->datalen - 1] == "\r")
-            ) {
-                $bucket->data = substr($bucket->data, 0, -1);
-                $this->_prependNext = "\r";
+            if (strlen($bucket->data)) {
+                $start = ($this->_afterCr && $bucket->data[0] == "\n") ? 1 : 0;
+                $this->_afterCr = (substr($bucket->data, -1) == "\r");
+                $bucket->data = str_replace($this->_search, $this->_replace, substr($bucket->data, $start));
             }
 
-            $bucket->data = str_replace($this->_search, $this->_replace, $bucket->data);
             $consumed += $bucket->datalen;
             stream_bucket_append($out, $bucket);
         }
