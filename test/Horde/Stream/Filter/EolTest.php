@@ -54,6 +54,41 @@ class EolTest extends TestCase
         $this->assertEquals($expected, stream_get_contents($this->fp));
     }
 
+    public static function chunkProvider(): array
+    {
+        $crlf = ["a\r", "\nb\r", "\nc"];
+        $cases = [];
+        foreach (['legacy' => 'horde_eol', 'modern' => Eol::FILTER_NAME] as $type => $filter) {
+            $cases += [
+                "$type: CRLF split across chunks to CR" => [$filter, $crlf, "\r", "a\rb\rc"],
+                "$type: CRLF split across chunks to LF" => [$filter, $crlf, "\n", "a\nb\nc"],
+                "$type: CRLF split across chunks to CRLF" => [$filter, $crlf, "\r\n", "a\r\nb\r\nc"],
+                "$type: CRLF split across chunks, strip" => [$filter, $crlf, '', 'abc'],
+                "$type: CR at end of chunk" => [$filter, ["a\r", 'b'], "\r\n", "a\r\nb"],
+                "$type: CR in both chunks" => [$filter, ["a\r", "\rb"], "\r\n", "a\r\n\r\nb"],
+                "$type: next chunk ends with CRLF" => [$filter, ["a\r", "bc\r\n"], "\n", "a\nbc\n"],
+                "$type: CR at end of stream" => [$filter, ['a', "b\r"], "\n", "ab\n"],
+            ];
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('chunkProvider')]
+    public function testLineBreaksAtChunkBorders(string $filter, array $chunks, string $eol, string $expected): void
+    {
+        ftruncate($this->fp, 0);
+        rewind($this->fp);
+        $ob = stream_filter_append($this->fp, $filter, STREAM_FILTER_WRITE, ['eol' => $eol]);
+        foreach ($chunks as $chunk) {
+            fwrite($this->fp, $chunk);
+        }
+        stream_filter_remove($ob);
+        rewind($this->fp);
+
+        $this->assertSame($expected, stream_get_contents($this->fp));
+    }
+
     public function testBug12673(): void
     {
         $test = str_repeat(str_repeat("A", 1) . "\r\n", 4000);
