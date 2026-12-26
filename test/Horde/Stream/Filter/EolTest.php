@@ -66,7 +66,7 @@ class EolTest extends TestCase
                 "$type: CRLF split across chunks, strip" => [$filter, $crlf, '', 'abc'],
                 "$type: CR at end of chunk" => [$filter, ["a\r", 'b'], "\r\n", "a\r\nb"],
                 "$type: CR in both chunks" => [$filter, ["a\r", "\rb"], "\r\n", "a\r\n\r\nb"],
-                "$type: next chunk ends with CRLF" => [$filter, ["a\r", "bc\r\n"], "\n", "a\nbc\n"],
+                "$type: next chunk ends with CRLF" => [$filter, ["a\r", "bc\r\n", 'd'], "\n", "a\nbc\nd"],
                 "$type: CR at end of stream" => [$filter, ['a', "b\r"], "\n", "ab\n"],
             ];
         }
@@ -87,6 +87,28 @@ class EolTest extends TestCase
         rewind($this->fp);
 
         $this->assertSame($expected, stream_get_contents($this->fp));
+    }
+
+    public static function filterProvider(): array
+    {
+        return [
+            'legacy' => ['horde_eol'],
+            'modern' => [Eol::FILTER_NAME],
+        ];
+    }
+
+    #[DataProvider('filterProvider')]
+    public function testReadAgainAfterRewind(string $filter): void
+    {
+        ftruncate($this->fp, 0);
+        rewind($this->fp);
+        fwrite($this->fp, "\na\r");
+        stream_filter_append($this->fp, $filter, STREAM_FILTER_READ, ['eol' => "\n"]);
+
+        rewind($this->fp);
+        $this->assertSame("\na\n", stream_get_contents($this->fp));
+        rewind($this->fp);
+        $this->assertSame("\na\n", stream_get_contents($this->fp));
     }
 
     public function testBug12673(): void

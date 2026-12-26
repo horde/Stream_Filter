@@ -120,6 +120,11 @@ class Horde_Stream_Filter_Eol extends php_user_filter
             stream_bucket_append($out, $bucket);
         }
 
+        // The stream may be rewound and read again.
+        if ($closing) {
+            $this->_afterCr = false;
+        }
+
         return PSFS_PASS_ON;
     }
 

@@ -70,6 +70,11 @@ class Eol extends php_user_filter
             stream_bucket_append($out, $bucket);
         }
 
+        // The stream may be rewound and read again.
+        if ($closing) {
+            $this->afterCr = false;
+        }
+
         return PSFS_PASS_ON;
     }
 }
